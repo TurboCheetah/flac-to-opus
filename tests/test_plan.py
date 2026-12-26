@@ -195,3 +195,36 @@ def test_plan_items_rejects_duplicate_transcode_destinations(tmp_path):
         ValueError, match=r"duplicate transcode destination: .*track\.opus"
     ):
         plan_items(settings)
+
+
+@pytest.mark.parametrize(
+    ("source", "output"), [("a.flac", "a.opus"), ("art.jpg", "art.jpg")]
+)
+def test_plan_rejects_symlink_outputs(tmp_path, source, output):
+    settings = _settings(tmp_path)
+    (settings.source_dir / source).touch()
+    settings.dest_dir.mkdir()
+    target = tmp_path / "original"
+    target.touch()
+    (settings.dest_dir / output).symlink_to(target)
+
+    with pytest.raises(ValueError, match="symlink"):
+        plan_items(settings)
+
+
+@pytest.mark.parametrize("other", ["track.flac", "track.opus", "art.jpg"])
+def test_plan_checks_aliased_directories(tmp_path, other):
+    settings = _settings(tmp_path)
+    for folder in ("first", "second"):
+        (settings.source_dir / folder).mkdir()
+    first = "art.jpg" if other == "art.jpg" else "track.flac"
+    (settings.source_dir / "first" / first).touch()
+    (settings.source_dir / "second" / other).touch()
+    (settings.dest_dir / "first").mkdir(parents=True)
+    (settings.dest_dir / "second").symlink_to("first", target_is_directory=True)
+
+    if other == "track.opus":
+        assert [item.kind for item in plan_items(settings)] == ["transcode"]
+    else:
+        with pytest.raises(ValueError, match="duplicate"):
+            plan_items(settings)
