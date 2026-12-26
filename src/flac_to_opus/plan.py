@@ -96,6 +96,8 @@ def plan_items(settings: Settings) -> list[PlannedItem]:
     transcode_destinations: set[Path] = set()
     for src in flacs:
         dest = dest_for(settings.source_dir, settings.dest_dir, src, "transcode")
+        if dest in transcode_destinations:
+            raise ValueError(f"duplicate transcode destination: {dest}")
         _reject_non_file_destination(dest)
         transcode_destinations.add(dest)
         items.append(

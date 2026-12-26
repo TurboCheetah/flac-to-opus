@@ -181,3 +181,17 @@ def test_plan_items_rejects_non_file_destination_conflicts(tmp_path):
 
     with pytest.raises(ValueError, match="destination path exists and is not a file"):
         plan_items(settings)
+
+
+def test_plan_items_rejects_duplicate_transcode_destinations(tmp_path):
+    settings = _settings(tmp_path)
+    (settings.source_dir / "track.FLAC").write_bytes(b"first")
+    other = settings.source_dir / "track.flac"
+    if other.exists():
+        pytest.skip("requires a case-sensitive filesystem")
+    other.write_bytes(b"second")
+
+    with pytest.raises(
+        ValueError, match=r"duplicate transcode destination: .*track\.opus"
+    ):
+        plan_items(settings)
