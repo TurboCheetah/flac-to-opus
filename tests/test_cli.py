@@ -1,4 +1,8 @@
+import os
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 from flac_to_opus.cli import build_parser, main
 
@@ -76,6 +80,35 @@ def test_nested_sidecar_copy_creates_destination_parent(tmp_path):
 
     assert rc == 0
     assert (dest / "artwork" / "cover.jpg").read_bytes() == b"cover"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_partial_copy_is_retried(tmp_path, existing):
+    src = tmp_path / "in"
+    dest = tmp_path / "out"
+    cover = src / "artwork" / "cover.jpg"
+    output = dest / "artwork" / "cover.jpg"
+    cover.parent.mkdir(parents=True)
+    cover.write_bytes(b"cover")
+    if existing:
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"old")
+        os.utime(output, (1, 1))
+
+    def partial_copy(source, target):
+        target.write_bytes(b"partial")
+        raise OSError("disk full")
+
+    args = [str(src), str(dest)]
+    with patch("flac_to_opus.cli.shutil.copy2", side_effect=partial_copy):
+        assert main(args, which=lambda n: "/bin/opusenc") == 1
+    assert list(output.parent.iterdir()) == ([output] if existing else [])
+    if existing:
+        assert output.read_bytes() == b"old"
+
+    assert main(args, which=lambda n: "/bin/opusenc") == 0
+    assert output.read_bytes() == b"cover"
+    assert output.stat().st_mtime_ns == cover.stat().st_mtime_ns
 
 
 def test_bad_bitrate_does_not_create_dest(tmp_path):

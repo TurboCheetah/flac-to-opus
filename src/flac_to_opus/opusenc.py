@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from flac_to_opus.engine import EncodeResult
 
@@ -16,12 +17,16 @@ class OpusencEncoder:
         started = time.perf_counter()
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            completed = subprocess.run(
-                build_opusenc_cmd(src, dest, bitrate),
-                check=False,
-                text=True,
-                capture_output=True,
-            )
+            with TemporaryDirectory(dir=dest.parent) as tmp:
+                staged = Path(tmp) / dest.name
+                completed = subprocess.run(
+                    build_opusenc_cmd(src, staged, bitrate),
+                    check=False,
+                    text=True,
+                    capture_output=True,
+                )
+                if completed.returncode == 0:
+                    staged.replace(dest)
         except OSError as exc:
             return EncodeResult(
                 ok=False,

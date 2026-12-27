@@ -1,9 +1,13 @@
+import os
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
+
+import pytest
 
 from flac_to_opus.engine import EncodeResult, run_items
 from flac_to_opus.opusenc import OpusencEncoder, build_opusenc_cmd
-from flac_to_opus.plan import PlannedItem, Settings
+from flac_to_opus.plan import PlannedItem, Settings, is_up_to_date
 
 
 def test_build_opusenc_cmd():
@@ -22,34 +26,42 @@ def test_encoder_success_uses_captured_stderr(tmp_path):
     dest = tmp_path / "a.opus"
     src.write_bytes(b"f")
 
-    class Proc:
-        returncode = 0
-        stderr = "ok\n"
+    def encode(cmd, **kwargs):
+        Path(cmd[-1]).write_bytes(b"opus")
+        assert not dest.exists()
+        return CompletedProcess(cmd, 0, stderr="ok\n")
 
-        def __init__(self, *a, **k):
-            dest.write_bytes(b"opus")
-
-    with patch("flac_to_opus.opusenc.subprocess.run", return_value=Proc()):
+    with patch("flac_to_opus.opusenc.subprocess.run", side_effect=encode):
         result = OpusencEncoder().encode(src, dest, "192")
+    assert dest.read_bytes() == b"opus"
     assert result.ok is True
     assert result.returncode == 0
     assert result.stderr == "ok\n"
     assert result.duration_s >= 0
 
 
-def test_encoder_nonzero_is_failure(tmp_path):
+@pytest.mark.parametrize("existing", [False, True])
+def test_encoder_nonzero_leaves_destination_retryable(tmp_path, existing):
     src = tmp_path / "a.flac"
-    dest = tmp_path / "a.opus"
+    dest = tmp_path / "out" / "a.opus"
     src.write_bytes(b"f")
+    if existing:
+        dest.parent.mkdir()
+        dest.write_bytes(b"old")
+        os.utime(dest, (1, 1))
 
-    class Proc:
-        returncode = 1
-        stderr = "boom"
+    def encode(cmd, **kwargs):
+        Path(cmd[-1]).write_bytes(b"partial")
+        return CompletedProcess(cmd, 1, stderr="boom")
 
-    with patch("flac_to_opus.opusenc.subprocess.run", return_value=Proc()):
+    with patch("flac_to_opus.opusenc.subprocess.run", side_effect=encode):
         result = OpusencEncoder().encode(src, dest, "192")
     assert result.ok is False
     assert result.stderr == "boom"
+    assert not is_up_to_date(src, dest)
+    assert list(dest.parent.iterdir()) == ([dest] if existing else [])
+    if existing:
+        assert dest.read_bytes() == b"old"
 
 
 def test_encoder_process_launch_oserror_is_failure(tmp_path):

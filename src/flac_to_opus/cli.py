@@ -6,6 +6,7 @@ import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from rich.console import Console
 
@@ -110,7 +111,10 @@ def main(
 
     def copy_file(src: Path, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
+        with TemporaryDirectory(dir=dest.parent) as tmp:
+            staged = Path(tmp) / dest.name
+            shutil.copy2(src, staged)
+            staged.replace(dest)
 
     result = run_items(
         settings,
