@@ -125,7 +125,6 @@ def test_is_up_to_date_compares_mtime(tmp_path):
     dest.write_bytes(b"dest")
     older = src.stat().st_mtime - 10
     dest.touch()
-    # dest newer
     import os
 
     os.utime(src, (older, older))
@@ -147,7 +146,6 @@ def test_plan_items_dry_run_and_skip(tmp_path):
     stale = settings.dest_dir / "old.opus"
     settings.dest_dir.mkdir()
     stale.parent.mkdir(parents=True, exist_ok=True)
-    # existing up-to-date opus
     opus = settings.dest_dir / "t.opus"
     opus.write_bytes(b"o")
     import os
