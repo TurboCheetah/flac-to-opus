@@ -143,9 +143,7 @@ def test_plan_items_dry_run_and_skip(tmp_path):
     cover = settings.source_dir / "cover.jpg"
     flac.write_bytes(b"f")
     cover.write_bytes(b"c")
-    stale = settings.dest_dir / "old.opus"
     settings.dest_dir.mkdir()
-    stale.parent.mkdir(parents=True, exist_ok=True)
     opus = settings.dest_dir / "t.opus"
     opus.write_bytes(b"o")
     import os
